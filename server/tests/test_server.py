@@ -87,6 +87,75 @@ def test_faster_speed_plays_less_audio():
     assert 20_000 / 1.5 <= sum(played) - 500 <= 20_000 / 1.5 + 4096  # at most the flush padding on top
 
 
+def numbered_engine(played, seconds):
+    """Every sample carries the number of the paragraph it belongs to."""
+
+    def load():
+        def synth(text):
+            for _ in range(int(seconds * 10)):
+                yield np.full(100, int(text.split()[1].strip(".")), dtype=np.float32)
+
+        return synth, 1000
+
+    return Engine(load, lambda rate: Recorder(played))
+
+
+class Recorder:
+    def __init__(self, played):
+        self.played = played
+
+    def write(self, block):
+        time.sleep(0.005)
+        self.played.extend(np.array(block))
+
+    def close(self):
+        pass
+
+
+def wait_for(condition):
+    end = time.time() + 3
+    while not condition():
+        assert time.time() < end
+        time.sleep(0.005)
+
+
+THREE = "Absatz 1.\n\nAbsatz 2.\n\nAbsatz 3."
+
+
+def test_skip_jumps_to_the_next_paragraph():
+    played = []
+    engine = numbered_engine(played, seconds=20)
+    engine.speak(THREE)
+    wait_for(lambda: 1 in played)
+    engine.skip()
+    wait_for(lambda: 2 in played)
+    engine.skip()
+    wait_idle(engine, timeout=60)
+    assert 0 < played.count(1) < 5000  # cut short
+    assert 0 < played.count(2) < 5000
+    assert played.count(3) > 19_000  # the rest is read completely
+    assert engine.status()["error"] is None
+
+
+def test_skip_on_the_last_paragraph_ends_reading():
+    played = []
+    engine = numbered_engine(played, seconds=100)
+    engine.speak("Absatz 1.")
+    wait_for(lambda: 1 in played)
+    engine.skip()
+    wait_idle(engine)
+    assert played.count(1) < 5000
+
+
+def test_skip_without_anything_playing_is_harmless():
+    played = []
+    engine = numbered_engine(played, seconds=1)
+    engine.skip()
+    engine.speak("Absatz 1.")
+    wait_idle(engine)
+    assert played.count(1) > 900
+
+
 def test_stop_cuts_playback():
     played = []
     engine = fake_engine(played, seconds=100)
@@ -126,6 +195,10 @@ def test_http_speak_and_status(url):
     ok = {"X-Vorlesen": "1"}
     assert call(url + "/speak", json.dumps({"text": "Hallo."}).encode(), ok)["ok"]
     assert call(url + "/status", headers=ok)["state"] in {"loading", "speaking", "idle"}
+
+
+def test_http_skip(url):
+    assert call(url + "/skip", b"", {"X-Vorlesen": "1"}) == {"ok": True}
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-Vorlesen": "1", "Host": "evil.example"}])

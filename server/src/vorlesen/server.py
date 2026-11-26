@@ -81,6 +81,9 @@ def make_server(engine: Engine, port: int = PORT) -> ThreadingHTTPServer:
                 if self.path == "/stop":
                     engine.stop()
                     self._reply(200, {"ok": True})
+                elif self.path == "/skip":
+                    engine.skip()
+                    self._reply(200, {"ok": True})
                 elif self.path == "/speak":
                     request = json.loads(body)
                     text, speed = request["text"], request.get("speed", 1.0)

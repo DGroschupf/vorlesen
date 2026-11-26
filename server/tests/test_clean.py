@@ -1,6 +1,6 @@
 import pytest
 
-from vorlesen.clean import chunks, clean
+from vorlesen.clean import chunks, clean, sections
 
 
 def test_code_blocks_become_a_hint_even_unclosed():
@@ -74,6 +74,36 @@ def test_chunks_split_very_long_sentence_at_words():
 def test_chunks_keep_a_list_number_with_its_item():
     parts = chunks("Erster Schritt. 2. Unten klicken.", limit=20)
     assert parts == ["Erster Schritt.", "2. Unten klicken."]
+
+
+def test_sections_are_paragraphs_and_tables():
+    answer = """Einleitung.
+
+## Ergebnis
+
+Erster Absatz
+zweite Zeile.
+| A | B |
+|--|--|
+| x | y |
+Danach.
+
+- eins
+- zwei
+"""
+    assert sections(answer) == [
+        "Einleitung.",
+        "Ergebnis. Erster Absatz. zweite Zeile.",
+        "Tabelle, 1 Zeile. x. B: y.",
+        "Danach.",
+        "eins. zwei.",
+    ]
+
+
+def test_sections_heading_stays_with_its_table():
+    assert sections("## Plan\n\n| A |\n|--|\n| x |") == ["Plan. Tabelle, 1 Zeile. x."]
+    assert sections("## Nur Titel") == ["Nur Titel."]
+    assert sections("") == []
 
 
 def test_chunks_empty():

@@ -2,7 +2,7 @@
   "name": "vorlesen",
   "displayName": "Vorlesen",
   "description": "Liest die letzte Claude-Code-Antwort lokal vor",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "publisher": "dgroschupf",
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/DGroschupf/vorlesen.git" },
@@ -13,9 +13,13 @@
   "contributes": {
     "commands": [
       { "command": "vorlesen.toggle", "title": "Vorlesen: letzte Antwort vorlesen / stoppen" },
-      { "command": "vorlesen.speed", "title": "Vorlesen: Tempo wählen" }
+      { "command": "vorlesen.speed", "title": "Vorlesen: Tempo wählen" },
+      { "command": "vorlesen.skip", "title": "Vorlesen: Absatz oder Tabelle überspringen" }
     ],
-    "keybindings": [{ "command": "vorlesen.toggle", "key": "ctrl+alt+v" }],
+    "keybindings": [
+      { "command": "vorlesen.toggle", "key": "ctrl+alt+v" },
+      { "command": "vorlesen.skip", "key": "ctrl+alt+n" }
+    ],
     "configuration": {
       "title": "Vorlesen",
       "properties": {

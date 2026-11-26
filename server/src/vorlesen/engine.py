@@ -6,7 +6,7 @@ import time
 
 import numpy as np
 
-from vorlesen.clean import chunks, clean
+from vorlesen.clean import chunks, sections
 from vorlesen.tempo import Tempo
 
 DONE = None
@@ -15,8 +15,10 @@ SILENCE_SECONDS = 0.5
 
 
 class Job:
-    def __init__(self, text: str, speed: float):
-        self.text = text
+    def __init__(self, parts: list[str], speed: float):
+        self.sections = parts
+        self.playing = 0  # section that is audible now
+        self.skip_to = 0  # sections before this one are not wanted any more
         self.speed = speed
         self.cancelled = threading.Event()
         self.audio: queue.Queue = queue.Queue()
@@ -41,16 +43,22 @@ class Engine:
 
     def speak(self, markdown: str, speed: float = 1.0) -> bool:
         """Stop whatever is playing and read `markdown`. False if nothing is left to read."""
-        text = clean(markdown)
+        parts = sections(markdown)
         self.stop()
-        if not text:
+        if not parts:
             return False
-        job = Job(text, speed)
+        job = Job(parts, speed)
         with self._lock:
             self._current, self._state, self._error = job, "loading", None
             self.last_active = time.monotonic()
         self._jobs.put(job)
         return True
+
+    def skip(self) -> None:
+        """Jump to the next paragraph or table. Pressing twice jumps two."""
+        with self._lock:
+            if job := self._current:
+                job.skip_to = max(job.skip_to, job.playing) + 1
 
     def stop(self) -> None:
         with self._lock:
@@ -82,13 +90,14 @@ class Engine:
                 synth, rate = model
                 threading.Thread(target=self._play, args=(job, rate), daemon=True).start()
                 try:
-                    for piece in chunks(job.text):
-                        for audio in synth(piece):
-                            if job.cancelled.is_set():
+                    for number, section in enumerate(job.sections):
+                        for piece in chunks(section):
+                            if job.cancelled.is_set() or number < job.skip_to:
                                 break
-                            job.audio.put(audio)
-                        if job.cancelled.is_set():
-                            break
+                            for audio in synth(piece):
+                                if job.cancelled.is_set() or number < job.skip_to:
+                                    break
+                                job.audio.put((number, audio))
                 except Exception as error:
                     self._finish(job, error)
                     job.cancelled.set()
@@ -113,9 +122,23 @@ class Engine:
                 for start in range(0, len(samples), block):
                     if job.cancelled.is_set():
                         return
+                    if job.playing < job.skip_to:  # fade out instead of cutting off
+                        rest = samples[start : start + fade]
+                        player.write(rest * np.linspace(1, 0, len(rest), dtype=np.float32))
+                        return
                     player.write(samples[start : start + block])
 
-            while (audio := job.audio.get()) is not DONE:
+            while (item := job.audio.get()) is not DONE:
+                number, audio = item
+                if number < job.skip_to:
+                    held = held[:0]
+                    tempo = Tempo(job.speed)
+                    continue
+                if number != job.playing:
+                    if job.playing < job.skip_to:  # drop what is left of the skipped part
+                        held = held[:0]
+                        tempo = Tempo(job.speed)
+                    job.playing = number
                 if player is None:
                     player = self._open_player(rate)
                     with self._lock:
@@ -125,7 +148,7 @@ class Engine:
                 cut = max(0, len(held) - fade)
                 write(held[:cut])
                 held = held[cut:]
-            if player and not job.cancelled.is_set():
+            if player and not job.cancelled.is_set() and job.playing >= job.skip_to:
                 held = np.concatenate([held, tempo.flush()])
                 write(held[: max(0, len(held) - fade)])
                 held = held[max(0, len(held) - fade) :]

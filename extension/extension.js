@@ -147,9 +147,17 @@ function activate(context) {
   let busy = false; // a start or playback is under way: the button means "stop"
   let run = 0;
 
+  const skip = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 999.5);
+  Object.assign(skip, {
+    command: "vorlesen.skip",
+    text: "$(debug-step-over) Weiter",
+    tooltip: "Zum nächsten Absatz oder hinter die Tabelle springen (Ctrl+Option+N)",
+  });
+
   const show = (text, tooltip) => Object.assign(button, { text, tooltip });
   const idle = () => {
     busy = false;
+    skip.hide();
     show("$(unmute) Vorlesen", "Letzte Claude-Antwort vorlesen (Ctrl+Option+V)");
   };
 
@@ -175,7 +183,10 @@ function activate(context) {
         if (mine !== run) return;
         if (status.error) throw new Error(status.error);
         if (status.state === "idle") break;
-        if (status.state === "speaking") show("$(debug-stop) Stopp", "Vorlesen stoppen");
+        if (status.state === "speaking") {
+          show("$(debug-stop) Stopp", "Vorlesen stoppen");
+          skip.show();
+        }
       }
       idle();
     } catch (error) {
@@ -185,9 +196,17 @@ function activate(context) {
     }
   }
 
+  const skipAhead = () =>
+    busy && call("POST", "/skip").catch((error) => vscode.window.showWarningMessage(`Vorlesen: ${error.message}`));
+
   idle();
   button.show();
-  context.subscriptions.push(button, vscode.commands.registerCommand("vorlesen.toggle", toggle));
+  context.subscriptions.push(
+    button,
+    skip,
+    vscode.commands.registerCommand("vorlesen.toggle", toggle),
+    vscode.commands.registerCommand("vorlesen.skip", skipAhead)
+  );
 }
 
 module.exports = { activate };

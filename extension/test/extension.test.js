@@ -10,7 +10,7 @@ test("activates, shows both buttons and offers the speeds", async () => {
   const vscode = {
     StatusBarAlignment: { Right: 2 },
     window: {
-      createStatusBarItem: () => items[items.push({ show() {} }) - 1],
+      createStatusBarItem: () => items[items.push({ show() {}, hide() {} }) - 1],
       showQuickPick: async (choices) => void (offered = choices),
     },
     workspace: { getConfiguration: () => ({ get: () => 1.15 }), onDidChangeConfiguration: () => ({}) },
@@ -24,7 +24,7 @@ test("activates, shows both buttons and offers the speeds", async () => {
   } finally {
     Module._load = load;
   }
-  assert.deepStrictEqual(items.map((item) => item.text).sort(), ["$(unmute) Vorlesen", "1,15×"]);
+  assert.deepStrictEqual(items.map((item) => item.text).sort(), ["$(debug-step-over) Weiter", "$(unmute) Vorlesen", "1,15×"]);
   assert.ok(offered.some((choice) => choice.label === "1,5×"));
-  assert.ok(commands["vorlesen.toggle"]);
+  assert.ok(commands["vorlesen.toggle"] && commands["vorlesen.skip"]);
 });

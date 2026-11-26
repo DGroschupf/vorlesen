@@ -57,6 +57,11 @@ def _is_separator(line: str) -> bool:
 
 
 def clean(markdown: str) -> str:
+    return " ".join(sections(markdown))
+
+
+def sections(markdown: str) -> list[str]:
+    """The text to speak, one entry per paragraph or table, so the listener can skip ahead."""
     text = FENCE.sub(_block_hint, markdown)
     text = SOURCES.split(text)[0]
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
@@ -68,7 +73,18 @@ def clean(markdown: str) -> str:
     text = EMOJI.sub("", text.replace("→", " nach "))
 
     lines = [line.strip() for line in text.splitlines()]
-    spoken = []
+    found: list[str] = []
+    spoken: list[str] = []
+    only_headings = True  # a heading belongs to what follows it
+
+    def close(force: bool = False):
+        nonlocal only_headings
+        if spoken and (force or not only_headings):
+            # Removing hashes and emojis can leave gaps before punctuation.
+            found.append(re.sub(r"\s+([.,;:!?])(?=\s|$)", r"\1", " ".join(" ".join(spoken).split())))
+            spoken.clear()
+            only_headings = True
+
     index = 0
     while index < len(lines):
         line = lines[index]
@@ -76,17 +92,24 @@ def clean(markdown: str) -> str:
             end = index
             while end < len(lines) and lines[end].startswith("|"):
                 end += 1
+            close()
             spoken.append(_table(lines[index:end]))
+            close(force=True)
             index = end
             continue
         index += 1
-        if re.fullmatch(r"[-_=]{3,}", line):
+        if not line or re.fullmatch(r"[-_=]{3,}", line):
+            close()
             continue
+        heading = re.match(r"#{1,6}\s", line) is not None
+        if heading:
+            close()
         line = re.sub(r"^(#{1,6}\s+|>\s*|[-+]\s+)+", "", line)
         if line:
             spoken.append(_sentence(line))
-    # Removing hashes and emojis can leave gaps before punctuation.
-    return re.sub(r"\s+([.,;:!?])(?=\s|$)", r"\1", " ".join(" ".join(spoken).split()))
+            only_headings = only_headings and heading
+    close(force=True)
+    return found
 
 
 def chunks(text: str, limit: int = 300) -> list[str]:
