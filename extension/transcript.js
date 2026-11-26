@@ -59,23 +59,39 @@ function pickTranscript(dir, labels) {
   return files.find(matches) || null;
 }
 
+// The last text message of the latest turn. If a stop hook then made Claude continue (e.g. "update the board"),
+// that follow-up is housekeeping: keep the message the user is actually reading.
 function lastAnswer(log) {
-  const lines = log.split("\n");
-  const texts = [];
+  let texts = [];
   let requestId;
-  for (let i = lines.length - 1; i >= 0; i--) {
+  let answeredThisTurn = false;
+  let followUp = false;
+  for (const line of log.split("\n")) {
     let entry;
     try {
-      entry = JSON.parse(lines[i]);
+      entry = JSON.parse(line);
     } catch {
       continue; // empty or half-written line
     }
-    if (entry.type !== "assistant" || entry.isSidechain || !Array.isArray(entry.message?.content)) continue;
-    const found = entry.message.content.filter((c) => c.type === "text" && c.text.trim()).map((c) => c.text);
+    if (entry.isSidechain) continue;
+    const content = entry.message?.content;
+    if (entry.type === "user") {
+      const toolResult = Array.isArray(content) && content.some((c) => c.type === "tool_result");
+      if (entry.isMeta) {
+        if (String(content?.[0]?.text ?? content).startsWith("Stop hook feedback")) followUp = answeredThisTurn;
+      } else if (!toolResult) {
+        answeredThisTurn = followUp = false;
+        requestId = undefined;
+      }
+      continue;
+    }
+    if (entry.type !== "assistant" || followUp || !Array.isArray(content)) continue;
+    const found = content.filter((c) => c.type === "text" && c.text.trim()).map((c) => c.text);
     if (!found.length) continue;
-    if (texts.length && entry.requestId !== requestId) break;
+    if (!answeredThisTurn || entry.requestId !== requestId) texts = [];
     requestId = entry.requestId;
-    texts.unshift(...found);
+    answeredThisTurn = true;
+    texts.push(...found);
   }
   return texts.length ? texts.join("\n\n") : null;
 }

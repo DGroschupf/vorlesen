@@ -27,6 +27,35 @@ test("takes the text of the last answer only", () => {
   assert.strictEqual(lastAnswer(log), "neu 1\n\nneu 2");
 });
 
+test("a follow-up forced by a stop hook does not replace the answer", () => {
+  const hook = line("user", undefined, "Stop hook feedback:\nUpdate the board", { isMeta: true });
+  const turn = [
+    line("user", undefined, "Frage"),
+    line("assistant", "r1", text("Zwischenstand")),
+    line("assistant", "r2", text("die Antwort")),
+    hook,
+    line("assistant", "r3", [{ type: "tool_use" }]),
+    line("user", undefined, [{ type: "tool_result" }]),
+    line("assistant", "r4", text("Board aktualisiert")),
+    hook,
+    line("assistant", "r5", text("nichts zu tun")),
+  ];
+  assert.strictEqual(lastAnswer(turn.join("\n")), "die Antwort");
+  // a new question: the next answer counts again, but until it arrives the old one stays
+  const next = [...turn, line("user", undefined, text("Und jetzt?"))];
+  assert.strictEqual(lastAnswer(next.join("\n")), "die Antwort");
+  assert.strictEqual(lastAnswer([...next, line("assistant", "r6", text("neu"))].join("\n")), "neu");
+});
+
+test("a hook before any answer text hides nothing", () => {
+  const log = [
+    line("user", undefined, "Frage"),
+    line("user", undefined, "Stop hook feedback:\nweiter", { isMeta: true }),
+    line("assistant", "r1", text("spät")),
+  ];
+  assert.strictEqual(lastAnswer(log.join("\n")), "spät");
+});
+
 test("no answer yet", () => {
   assert.strictEqual(lastAnswer(""), null);
 });
