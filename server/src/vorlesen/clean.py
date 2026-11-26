@@ -29,7 +29,8 @@ def clean(markdown: str) -> str:
 def chunks(text: str, limit: int = 300) -> list[str]:
     """Group sentences into pieces of at most `limit` characters."""
     pieces: list[str] = []
-    for sentence in re.split(r"(?<=[.!?…])\s+", text.strip()):
+    # "2. Unten" is a list number, not the end of a sentence.
+    for sentence in re.split(r"(?<=[.!?…])(?<!\b\d\.)(?<!\b\d\d\.)\s+", text.strip()):
         words = sentence.split() if len(sentence) > limit else [sentence]
         for word in words:
             if not word:

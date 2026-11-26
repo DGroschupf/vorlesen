@@ -34,5 +34,10 @@ def test_chunks_split_very_long_sentence_at_words():
     assert " ".join(parts).split() == ["wort"] * 30
 
 
+def test_chunks_keep_a_list_number_with_its_item():
+    parts = chunks("Erster Schritt. 2. Unten klicken.", limit=20)
+    assert parts == ["Erster Schritt.", "2. Unten klicken."]
+
+
 def test_chunks_empty():
     assert chunks("") == []

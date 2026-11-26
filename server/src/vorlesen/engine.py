@@ -4,9 +4,13 @@ import queue
 import threading
 import time
 
+import numpy as np
+
 from vorlesen.clean import chunks, clean
 
 DONE = None
+FADE_SECONDS = 0.08
+SILENCE_SECONDS = 0.5
 
 
 class Job:
@@ -98,16 +102,29 @@ class Engine:
         player = None
         try:
             block = max(1, rate // 10)  # 100 ms, so "stop" reacts quickly
+            fade = int(rate * FADE_SECONDS)
+            held = np.zeros(0, dtype=np.float32)  # the newest audio, in case it turns out to be the end
+
+            def write(samples):
+                for start in range(0, len(samples), block):
+                    if job.cancelled.is_set():
+                        return
+                    player.write(samples[start : start + block])
+
             while (audio := job.audio.get()) is not DONE:
                 if player is None:
                     player = self._open_player(rate)
                     with self._lock:
                         if self._current is job:
                             self._state = "speaking"
-                for start in range(0, len(audio), block):
-                    if job.cancelled.is_set():
-                        return
-                    player.write(audio[start : start + block])
+                held = np.concatenate([held, audio])
+                cut = max(0, len(held) - fade)
+                write(held[:cut])
+                held = held[cut:]
+            if player and not job.cancelled.is_set():
+                # Closing the speaker right after the last word sounds like a click: fade out, then pad with silence.
+                write(held * np.linspace(1, 0, len(held), dtype=np.float32))
+                write(np.zeros(int(rate * SILENCE_SECONDS), dtype=np.float32))
         except Exception as error:
             print(f"playback error: {error!r}", flush=True)
             job.cancelled.set()

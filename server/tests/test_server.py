@@ -48,7 +48,35 @@ def test_speaks_every_chunk_then_idles():
     engine = fake_engine(played)
     engine.speak("Hallo.")
     wait_idle(engine)
-    assert sum(played) == 200
+    assert sum(played) == 200 + 500  # speech plus half a second of silence
+
+
+def test_ending_fades_out_into_silence():
+    blocks = []
+
+    class Recorder:
+        def write(self, block):
+            blocks.append(np.array(block))
+
+        def close(self):
+            pass
+
+    def load():
+        def synth(text):
+            yield np.ones(150, dtype=np.float32)
+            yield np.ones(30, dtype=np.float32)
+
+        return synth, 1000
+
+    engine = Engine(load, lambda rate: Recorder())
+    engine.speak("Hallo.")
+    wait_idle(engine)
+    audio = np.concatenate(blocks)
+    assert len(audio) == 180 + 500
+    assert np.all(audio[:100] == 1)  # only the last 80 ms are faded
+    assert np.all(np.diff(audio[100:180]) < 0)
+    assert audio[179] == 0
+    assert np.all(audio[180:] == 0)
 
 
 def test_stop_cuts_playback():
