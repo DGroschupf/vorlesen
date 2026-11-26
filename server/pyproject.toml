@@ -1,0 +1,21 @@
+[project]
+name = "vorlesen"
+version = "0.1.0"
+description = "Local read-aloud server (Voxtral TTS on MLX)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mlx-audio==0.6.8",
+    "mistral-common[audio]",
+    "sounddevice",
+    "numpy",
+]
+
+[project.scripts]
+vorlesen-server = "vorlesen.server:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

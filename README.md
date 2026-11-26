@@ -1,0 +1,37 @@
+# Vorlesen
+
+Liest die letzte Claude-Code-Antwort in VS Code auf Deutsch vor. Läuft komplett lokal (Apple Silicon, MLX,
+Voxtral 4B TTS, Stimme `de_female`).
+
+## Benutzen
+- Knopf **Vorlesen** unten rechts in der Statusleiste oder **Ctrl + Option + V**.
+- Nochmal drücken: Stopp.
+- Gelesen wird die letzte Antwort des zuletzt aktiven Chats im geöffneten Ordner. Codeblöcke, Tabellen, URLs und
+  Quellenlisten werden übersprungen.
+
+## Installieren
+Voraussetzungen: Mac mit Apple Silicon, [uv](https://docs.astral.sh/uv/), Node, VS Code. Beim ersten Vorlesen wird
+das Modell geladen (ca. 3,5 GB).
+
+```bash
+git clone git@github.com:DGroschupf/vorlesen.git ~/dev/private/vorlesen
+cd ~/dev/private/vorlesen
+./install.sh
+```
+
+Danach in VS Code: `Developer: Reload Window`.
+
+Liegt das Projekt woanders, die Einstellung `vorlesen.serverDir` anpassen.
+
+## Entwickeln
+```bash
+(cd server && uv run pytest)
+(cd extension && npm test)
+```
+Nach Änderungen: `./install.sh`, den Server beenden (`pkill -f vorlesen-server`) und das Fenster neu laden.
+
+## Wenn etwas nicht geht
+Server-Protokoll: `~/Library/Logs/vorlesen.log`. Der Server nutzt `127.0.0.1:8791` und beendet sich nach
+10 Minuten Leerlauf.
+
+Aufbau und Entscheidungen: [docs/design.md](docs/design.md).

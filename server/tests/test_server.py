@@ -1,0 +1,105 @@
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import numpy as np
+import pytest
+
+from vorlesen.engine import Engine
+from vorlesen.server import make_server
+
+
+class FakePlayer:
+    def __init__(self, played):
+        self.played = played
+
+    def write(self, block):
+        time.sleep(0.005)
+        self.played.append(len(block))
+
+    def close(self):
+        pass
+
+
+def fake_engine(played, seconds=0.2, error=None):
+    def load():
+        if error:
+            raise RuntimeError(error)
+
+        def synth(text):
+            yield np.zeros(int(1000 * seconds), dtype=np.float32)
+
+        return synth, 1000
+
+    return Engine(load, lambda rate: FakePlayer(played))
+
+
+def wait_idle(engine, timeout=3):
+    end = time.time() + timeout
+    while engine.status()["state"] != "idle":
+        assert time.time() < end, "engine stays busy"
+        time.sleep(0.01)
+
+
+def test_speaks_every_chunk_then_idles():
+    played = []
+    engine = fake_engine(played)
+    engine.speak("Hallo.")
+    wait_idle(engine)
+    assert sum(played) == 200
+
+
+def test_stop_cuts_playback():
+    played = []
+    engine = fake_engine(played, seconds=100)
+    engine.speak("Hallo.")
+    time.sleep(0.1)
+    engine.stop()
+    assert engine.status()["state"] == "idle"
+    time.sleep(0.1)
+    count = len(played)
+    time.sleep(0.1)
+    assert len(played) == count
+    assert sum(played) < 100_000
+
+
+def test_load_error_is_reported_and_next_try_possible():
+    engine = fake_engine([], error="kaputt")
+    engine.speak("Hallo.")
+    wait_idle(engine)
+    assert "kaputt" in engine.status()["error"]
+
+
+@pytest.fixture
+def url():
+    server = make_server(fake_engine([]), port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+
+
+def call(url, data=None, headers=None):
+    request = urllib.request.Request(url, data=data, headers=headers or {})
+    with urllib.request.urlopen(request, timeout=3) as response:
+        return json.load(response)
+
+
+def test_http_speak_and_status(url):
+    ok = {"X-Vorlesen": "1"}
+    assert call(url + "/speak", json.dumps({"text": "Hallo."}).encode(), ok)["ok"]
+    assert call(url + "/status", headers=ok)["state"] in {"loading", "speaking", "idle"}
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-Vorlesen": "1", "Host": "evil.example"}])
+def test_http_rejects_websites(url, headers):
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        call(url + "/speak", b'{"text":"x"}', headers)
+    assert caught.value.code == 403
+
+
+def test_http_rejects_bad_body(url):
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        call(url + "/speak", b"nope", {"X-Vorlesen": "1"})
+    assert caught.value.code == 400

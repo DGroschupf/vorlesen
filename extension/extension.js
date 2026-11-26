@@ -1,0 +1,132 @@
+const vscode = require("vscode");
+const { spawn } = require("child_process");
+const fs = require("fs");
+const http = require("http");
+const os = require("os");
+const path = require("path");
+const { projectDir, newestTranscript, lastAnswer } = require("./transcript");
+
+const PORT = 8791;
+const LOG = path.join(os.homedir(), "Library", "Logs", "vorlesen.log");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const expand = (p) => p.replace(/^~(?=\/)/, os.homedir());
+
+function call(method, route, body) {
+  return new Promise((resolve, reject) => {
+    const data = body ? JSON.stringify(body) : "";
+    const request = http.request(
+      {
+        host: "127.0.0.1",
+        port: PORT,
+        path: route,
+        method,
+        timeout: 3000,
+        headers: { "X-Vorlesen": "1", "Content-Length": Buffer.byteLength(data) },
+      },
+      (response) => {
+        let text = "";
+        response.on("data", (chunk) => (text += chunk));
+        response.on("end", () => {
+          try {
+            const json = JSON.parse(text);
+            if (response.statusCode === 200) resolve(json);
+            else reject(new Error(json.error));
+          } catch (error) {
+            reject(error);
+          }
+        });
+      }
+    );
+    request.on("timeout", () => request.destroy(new Error("Server antwortet nicht")));
+    request.on("error", reject);
+    request.end(data);
+  });
+}
+
+async function ensureServer() {
+  try {
+    return await call("GET", "/status");
+  } catch (error) {
+    if (error.code !== "ECONNREFUSED") throw error;
+  }
+  const config = vscode.workspace.getConfiguration("vorlesen");
+  const log = fs.openSync(LOG, "a");
+  let failure;
+  const child = spawn(
+    expand(config.get("uvPath")),
+    ["run", "--project", expand(config.get("serverDir")), "--no-dev", "vorlesen-server"],
+    { detached: true, stdio: ["ignore", log, log] }
+  );
+  child.on("error", (error) => (failure = error.message));
+  child.on("exit", (code) => (failure = `Server beendet (Code ${code})`));
+  child.unref();
+  fs.closeSync(log);
+  for (let i = 0; i < 120; i++) {
+    await sleep(500);
+    try {
+      return await call("GET", "/status");
+    } catch {
+      if (failure) break;
+    }
+  }
+  throw new Error(`${failure || "Server startet nicht"}. Protokoll: ${LOG}`);
+}
+
+function readLastAnswer() {
+  const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!folder) throw new Error("Kein Ordner geöffnet");
+  const file = newestTranscript(projectDir(folder));
+  const answer = file && lastAnswer(fs.readFileSync(file, "utf8"));
+  if (!answer) throw new Error("Keine Claude-Antwort für diesen Ordner gefunden");
+  return answer;
+}
+
+function activate(context) {
+  const button = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
+  button.command = "vorlesen.toggle";
+  let busy = false; // a start or playback is under way: the button means "stop"
+  let run = 0;
+
+  const show = (text, tooltip) => Object.assign(button, { text, tooltip });
+  const idle = () => {
+    busy = false;
+    show("$(unmute) Vorlesen", "Letzte Claude-Antwort vorlesen (Ctrl+Option+V)");
+  };
+
+  async function toggle() {
+    const mine = ++run;
+    try {
+      if (busy) {
+        idle();
+        await call("POST", "/stop");
+        return;
+      }
+      const text = readLastAnswer();
+      busy = true;
+      show("$(loading~spin) Vorlesen", "Lädt. Klick bricht ab.");
+      await ensureServer();
+      if (mine !== run) return;
+      const { ok } = await call("POST", "/speak", { text });
+      if (!ok) throw new Error("In der Antwort gibt es nichts vorzulesen");
+      while (mine === run) {
+        await sleep(400);
+        const status = await call("GET", "/status");
+        if (mine !== run) return;
+        if (status.error) throw new Error(status.error);
+        if (status.state === "idle") break;
+        if (status.state === "speaking") show("$(debug-stop) Stopp", "Vorlesen stoppen");
+      }
+      idle();
+    } catch (error) {
+      if (mine !== run) return;
+      idle();
+      vscode.window.showWarningMessage(`Vorlesen: ${error.message}`);
+    }
+  }
+
+  idle();
+  button.show();
+  context.subscriptions.push(button, vscode.commands.registerCommand("vorlesen.toggle", toggle));
+}
+
+module.exports = { activate };
