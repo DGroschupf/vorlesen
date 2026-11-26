@@ -6,6 +6,7 @@ Voxtral 4B TTS, Stimme `de_female`).
 ## Benutzen
 - Knopf **Vorlesen** unten rechts in der Statusleiste oder **Ctrl + Option + V**.
 - Nochmal drücken: Stopp.
+- Passen mehrere Chats zum Tab (gleicher Titelanfang, z. B. eine Abzweigung), fragt eine Auswahlliste nach.
 - Hat ein Stop-Hook nach der Antwort noch eine Nacharbeit ausgelöst, wird trotzdem die eigentliche Antwort gelesen.
 - Tempo: auf **1×** neben dem Knopf klicken (0,8× bis 1,5×). Gilt ab dem nächsten Vorlesen.
 - Gelesen wird die letzte Antwort des Chats im offenen Claude-Tab. Ist kein Claude-Tab zu sehen (z. B. Chat in der

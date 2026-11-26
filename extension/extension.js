@@ -4,7 +4,7 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
-const { projectDir, pickTranscript, lastAnswer } = require("./transcript");
+const { projectDir, candidates, sessionTitle, lastAnswer } = require("./transcript");
 
 const PORT = 8791;
 const LOG = path.join(os.homedir(), "Library", "Logs", "vorlesen.log");
@@ -81,15 +81,34 @@ function openClaudeTabs() {
   return all.map((group) => group.activeTab).filter(isClaude).map((tab) => tab.label);
 }
 
-function readLastAnswer() {
+// Returns null if the user closes the selection.
+async function readLastAnswer() {
   const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!folder) throw new Error("Kein Ordner geöffnet");
   const tabs = openClaudeTabs();
-  const file = pickTranscript(projectDir(folder), tabs);
-  if (!file && tabs.length) throw new Error(`Chat zum Tab „${tabs[0]}“ nicht gefunden`);
-  const answer = file && lastAnswer(fs.readFileSync(file, "utf8"));
-  if (!answer) throw new Error("Keine Claude-Antwort für diesen Ordner gefunden");
-  return answer;
+  const chats = candidates(projectDir(folder), tabs)
+    .map((file) => {
+      const log = fs.readFileSync(file, "utf8");
+      const answer = lastAnswer(log);
+      return answer && { label: sessionTitle(log) || "Chat ohne Titel", answer, time: fs.statSync(file).mtime };
+    })
+    .filter(Boolean);
+  if (!chats.length) {
+    throw new Error(
+      tabs.length ? `Keine Antwort im Chat zum Tab „${tabs[0]}“ gefunden` : "Keine Claude-Antwort für diesen Ordner gefunden"
+    );
+  }
+  if (chats.length === 1) return chats[0].answer;
+  // The tab only shows the start of the title, so the user has to say which chat is meant.
+  const picked = await vscode.window.showQuickPick(
+    chats.map((chat) => ({
+      ...chat,
+      description: `zuletzt ${chat.time.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`,
+      detail: chat.answer.replace(/[*#`\s]+/g, " ").trim().slice(0, 120),
+    })),
+    { placeHolder: "Mehrere Chats passen zu diesem Tab. Welche Antwort vorlesen?" }
+  );
+  return picked ? picked.answer : null;
 }
 
 const SPEEDS = [0.8, 0.9, 1, 1.15, 1.3, 1.5];
@@ -142,7 +161,8 @@ function activate(context) {
         await call("POST", "/stop");
         return;
       }
-      const text = readLastAnswer();
+      const text = await readLastAnswer();
+      if (text === null || mine !== run) return;
       busy = true;
       show("$(loading~spin) Vorlesen", "Lädt. Klick bricht ab.");
       await ensureServer();

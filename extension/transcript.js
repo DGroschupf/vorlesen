@@ -47,16 +47,20 @@ function matchesTab(title, label) {
   return label.endsWith("…") ? clean(title).startsWith(clean(label.slice(0, -1))) : clean(title) === clean(label);
 }
 
-// `labels`: titles of the Claude tabs the user is looking at. Without a usable one, take the newest chat.
-function pickTranscript(dir, labels) {
+const SAME_PERIOD = 12 * 3600 * 1000;
+
+// Chats that may be the one on screen, newest first. `labels`: titles of the Claude tabs the user is looking at.
+// Without a usable label, only the newest chat. A shortened label can fit several chats (a fork, for example).
+function candidates(dir, labels) {
   const files = transcripts(dir);
   const wanted = labels.filter((label) => label !== "Claude Code");
-  if (!wanted.length) return files[0] || null;
-  const matches = (file) => {
+  if (!wanted.length) return files.slice(0, 1);
+  const matches = files.filter((file) => {
     const title = sessionTitle(fs.readFileSync(file, "utf8"));
     return wanted.some((label) => matchesTab(title, label));
-  };
-  return files.find(matches) || null;
+  });
+  const time = (file) => fs.statSync(file).mtimeMs;
+  return matches.filter((file) => time(matches[0]) - time(file) <= SAME_PERIOD);
 }
 
 // The last text message of the latest turn. If a stop hook then made Claude continue (e.g. "update the board"),
@@ -96,4 +100,4 @@ function lastAnswer(log) {
   return texts.length ? texts.join("\n\n") : null;
 }
 
-module.exports = { projectDir, pickTranscript, sessionTitle, matchesTab, lastAnswer };
+module.exports = { projectDir, candidates, sessionTitle, matchesTab, lastAnswer };

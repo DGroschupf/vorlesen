@@ -2,7 +2,7 @@
   "name": "vorlesen",
   "displayName": "Vorlesen",
   "description": "Liest die letzte Claude-Code-Antwort lokal vor",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "publisher": "dgroschupf",
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/DGroschupf/vorlesen.git" },

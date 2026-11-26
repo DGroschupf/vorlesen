@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { projectDir, lastAnswer, pickTranscript, sessionTitle, matchesTab } = require("../transcript");
+const { projectDir, lastAnswer, candidates, sessionTitle, matchesTab } = require("../transcript");
 
 const line = (type, requestId, content, extra = {}) =>
   JSON.stringify({ type, requestId, message: { content }, ...extra });
@@ -94,7 +94,7 @@ test("the chat of the open tab wins over the newest one", () => {
     ["b.jsonl", 200, titled("ai-title", "aiTitle", "Anderer Chat")],
     ["c.txt", 300],
   ]);
-  const pick = (labels) => pickTranscript(dir, labels);
+  const pick = (labels) => candidates(dir, labels)[0] || null;
   assert.strictEqual(pick(["Offener Chat"]), path.join(dir, "a.jsonl"));
   assert.strictEqual(pick([]), path.join(dir, "b.jsonl"));
   assert.strictEqual(pick(["Claude Code"]), path.join(dir, "b.jsonl")); // brand-new tab without a title
@@ -102,6 +102,21 @@ test("the chat of the open tab wins over the newest one", () => {
   fs.rmSync(dir, { recursive: true });
 });
 
-test("missing folder gives null", () => {
-  assert.strictEqual(pickTranscript("/nope/nope", []), null);
+test("chats that share a shortened title are all offered, long-idle ones are not", () => {
+  const hour = 3600;
+  const named = (title) => titled("ai-title", "aiTitle", title);
+  const dir = folder([
+    ["old.jsonl", 100 * hour, named("VS Code Extension für Sprachausgabe")],
+    ["first.jsonl", 200 * hour, named("VS Code Extension für Sprachausgabe")],
+    ["fork.jsonl", 201 * hour, named("VS Code Extension für Sprachausgabe (fork)")],
+  ]);
+  assert.deepStrictEqual(candidates(dir, ["VS Code Extension für Sp…"]), [
+    path.join(dir, "fork.jsonl"),
+    path.join(dir, "first.jsonl"),
+  ]);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("missing folder gives nothing", () => {
+  assert.deepStrictEqual(candidates("/nope/nope", []), []);
 });
