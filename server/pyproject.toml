@@ -8,6 +8,7 @@ dependencies = [
     "mistral-common[audio]",
     "sounddevice",
     "numpy",
+    "audiotsm>=0.1.2",
 ]
 
 [project.scripts]

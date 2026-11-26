@@ -7,6 +7,7 @@ import time
 import numpy as np
 
 from vorlesen.clean import chunks, clean
+from vorlesen.tempo import Tempo
 
 DONE = None
 FADE_SECONDS = 0.08
@@ -14,8 +15,9 @@ SILENCE_SECONDS = 0.5
 
 
 class Job:
-    def __init__(self, text: str):
+    def __init__(self, text: str, speed: float):
         self.text = text
+        self.speed = speed
         self.cancelled = threading.Event()
         self.audio: queue.Queue = queue.Queue()
 
@@ -37,13 +39,13 @@ class Engine:
         self.last_active = time.monotonic()
         threading.Thread(target=self._work, daemon=True).start()
 
-    def speak(self, markdown: str) -> bool:
+    def speak(self, markdown: str, speed: float = 1.0) -> bool:
         """Stop whatever is playing and read `markdown`. False if nothing is left to read."""
         text = clean(markdown)
         self.stop()
         if not text:
             return False
-        job = Job(text)
+        job = Job(text, speed)
         with self._lock:
             self._current, self._state, self._error = job, "loading", None
             self.last_active = time.monotonic()
@@ -105,6 +107,8 @@ class Engine:
             fade = int(rate * FADE_SECONDS)
             held = np.zeros(0, dtype=np.float32)  # the newest audio, in case it turns out to be the end
 
+            tempo = Tempo(job.speed)
+
             def write(samples):
                 for start in range(0, len(samples), block):
                     if job.cancelled.is_set():
@@ -117,11 +121,14 @@ class Engine:
                     with self._lock:
                         if self._current is job:
                             self._state = "speaking"
-                held = np.concatenate([held, audio])
+                held = np.concatenate([held, tempo.feed(audio)])
                 cut = max(0, len(held) - fade)
                 write(held[:cut])
                 held = held[cut:]
             if player and not job.cancelled.is_set():
+                held = np.concatenate([held, tempo.flush()])
+                write(held[: max(0, len(held) - fade)])
+                held = held[max(0, len(held) - fade) :]
                 # Closing the speaker right after the last word sounds like a click: fade out, then pad with silence.
                 write(held * np.linspace(1, 0, len(held), dtype=np.float32))
                 write(np.zeros(int(rate * SILENCE_SECONDS), dtype=np.float32))

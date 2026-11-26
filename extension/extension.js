@@ -81,7 +81,37 @@ function readLastAnswer() {
   return answer;
 }
 
+const SPEEDS = [0.8, 0.9, 1, 1.15, 1.3, 1.5];
+const label = (speed) => `${String(speed).replace(".", ",")}×`;
+const currentSpeed = () => {
+  const speed = Number(vscode.workspace.getConfiguration("vorlesen").get("speed"));
+  return Number.isFinite(speed) ? Math.min(1.5, Math.max(0.5, speed)) : 1;
+};
+
+function speedButton(context) {
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 999);
+  item.command = "vorlesen.speed";
+  const update = () => (item.text = label(currentSpeed()));
+  const choose = async () => {
+    const picked = await vscode.window.showQuickPick(
+      SPEEDS.map((speed) => ({ label: label(speed), speed })),
+      { placeHolder: `Tempo beim Vorlesen (jetzt ${label(currentSpeed())}), gilt ab dem nächsten Vorlesen` }
+    );
+    if (!picked) return;
+    await vscode.workspace.getConfiguration("vorlesen").update("speed", picked.speed, vscode.ConfigurationTarget.Global);
+  };
+  item.tooltip = "Tempo beim Vorlesen ändern";
+  update();
+  item.show();
+  context.subscriptions.push(
+    item,
+    vscode.commands.registerCommand("vorlesen.speed", choose),
+    vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("vorlesen.speed") && update())
+  );
+}
+
 function activate(context) {
+  speedButton(context);
   const button = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
   button.command = "vorlesen.toggle";
   let busy = false; // a start or playback is under way: the button means "stop"
@@ -106,7 +136,7 @@ function activate(context) {
       show("$(loading~spin) Vorlesen", "Lädt. Klick bricht ab.");
       await ensureServer();
       if (mine !== run) return;
-      const { ok } = await call("POST", "/speak", { text });
+      const { ok } = await call("POST", "/speak", { text, speed: currentSpeed() });
       if (!ok) throw new Error("In der Antwort gibt es nichts vorzulesen");
       while (mine === run) {
         await sleep(400);

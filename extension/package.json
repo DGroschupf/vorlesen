@@ -2,7 +2,7 @@
   "name": "vorlesen",
   "displayName": "Vorlesen",
   "description": "Liest die letzte Claude-Code-Antwort lokal vor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "dgroschupf",
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/DGroschupf/vorlesen.git" },
@@ -11,11 +11,15 @@
   "extensionKind": ["ui"],
   "activationEvents": ["onStartupFinished"],
   "contributes": {
-    "commands": [{ "command": "vorlesen.toggle", "title": "Vorlesen: letzte Antwort vorlesen / stoppen" }],
+    "commands": [
+      { "command": "vorlesen.toggle", "title": "Vorlesen: letzte Antwort vorlesen / stoppen" },
+      { "command": "vorlesen.speed", "title": "Vorlesen: Tempo wählen" }
+    ],
     "keybindings": [{ "command": "vorlesen.toggle", "key": "ctrl+alt+v" }],
     "configuration": {
       "title": "Vorlesen",
       "properties": {
+        "vorlesen.speed": { "type": "number", "default": 1, "minimum": 0.5, "maximum": 1.5, "description": "Sprechtempo (1 = normal)" },
         "vorlesen.serverDir": { "type": "string", "default": "~/dev/private/vorlesen/server", "scope": "machine" },
         "vorlesen.uvPath": { "type": "string", "default": "/opt/homebrew/bin/uv", "scope": "machine" }
       }

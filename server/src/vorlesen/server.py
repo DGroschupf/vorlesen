@@ -12,6 +12,7 @@ PORT = 8791
 MODEL = "mlx-community/Voxtral-4B-TTS-2603-mlx-6bit"
 VOICE = "de_female"
 MAX_BODY = 200_000
+SPEEDS = (0.5, 1.5)  # faster than 1.5 would outrun speech generation
 
 
 def load_voxtral():
@@ -81,10 +82,13 @@ def make_server(engine: Engine, port: int = PORT) -> ThreadingHTTPServer:
                     engine.stop()
                     self._reply(200, {"ok": True})
                 elif self.path == "/speak":
-                    text = json.loads(body)["text"]
-                    if not isinstance(text, str):
+                    request = json.loads(body)
+                    text, speed = request["text"], request.get("speed", 1.0)
+                    if not isinstance(text, str) or not isinstance(speed, (int, float)):
                         raise TypeError
-                    self._reply(200, {"ok": engine.speak(text)})
+                    if not SPEEDS[0] <= speed <= SPEEDS[1]:  # also rejects NaN
+                        raise ValueError
+                    self._reply(200, {"ok": engine.speak(text, float(speed))})
                 else:
                     self._reply(404, {"error": "not found"})
             except (ValueError, KeyError, TypeError):

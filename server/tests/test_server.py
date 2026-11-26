@@ -79,6 +79,14 @@ def test_ending_fades_out_into_silence():
     assert np.all(audio[180:] == 0)
 
 
+def test_faster_speed_plays_less_audio():
+    played = []
+    engine = fake_engine(played, seconds=20)
+    engine.speak("Hallo.", speed=1.5)
+    wait_idle(engine, timeout=5)
+    assert 20_000 / 1.5 <= sum(played) - 500 <= 20_000 / 1.5 + 4096  # at most the flush padding on top
+
+
 def test_stop_cuts_playback():
     played = []
     engine = fake_engine(played, seconds=100)
@@ -127,7 +135,11 @@ def test_http_rejects_websites(url, headers):
     assert caught.value.code == 403
 
 
-def test_http_rejects_bad_body(url):
+@pytest.mark.parametrize(
+    "body",
+    [b"nope", b'{"text":"x","speed":"schnell"}', b'{"text":"x","speed":9}', b'{"text":"x","speed":NaN}'],
+)
+def test_http_rejects_bad_body(url, body):
     with pytest.raises(urllib.error.HTTPError) as caught:
-        call(url + "/speak", b"nope", {"X-Vorlesen": "1"})
+        call(url + "/speak", body, {"X-Vorlesen": "1"})
     assert caught.value.code == 400
