@@ -102,17 +102,22 @@ test("the chat of the open tab wins over the newest one", () => {
   fs.rmSync(dir, { recursive: true });
 });
 
-test("chats that share a shortened title are all offered, long-idle ones are not", () => {
-  const hour = 3600;
-  const named = (title) => titled("ai-title", "aiTitle", title);
+test("among chats sharing a shortened title, the one the user wrote in last comes first", () => {
+  const chat = (title, ...entries) => [titled("ai-title", "aiTitle", title), ...entries].join("\n");
+  const typed = (timestamp) => line("user", undefined, "x", { origin: { kind: "human" }, timestamp });
+  const automatic = (timestamp) => line("user", undefined, "hook", { isMeta: true, timestamp });
   const dir = folder([
-    ["old.jsonl", 100 * hour, named("VS Code Extension für Sprachausgabe")],
-    ["first.jsonl", 200 * hour, named("VS Code Extension für Sprachausgabe")],
-    ["fork.jsonl", 201 * hour, named("VS Code Extension für Sprachausgabe (fork)")],
+    // the fork was written to last (a hook), but the user typed in the original after that
+    ["original.jsonl", 100, chat("VS Code Extension für Sprachausgabe", typed("2026-11-26T14:00:00Z"))],
+    [
+      "fork.jsonl",
+      200,
+      chat("VS Code Extension für Sprachausgabe (fork)", typed("2026-11-26T13:00:00Z"), automatic("2026-11-26T15:00:00Z")),
+    ],
   ]);
   assert.deepStrictEqual(candidates(dir, ["VS Code Extension für Sp…"]), [
+    path.join(dir, "original.jsonl"),
     path.join(dir, "fork.jsonl"),
-    path.join(dir, "first.jsonl"),
   ]);
   fs.rmSync(dir, { recursive: true });
 });

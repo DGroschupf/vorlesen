@@ -47,20 +47,38 @@ function matchesTab(title, label) {
   return label.endsWith("…") ? clean(title).startsWith(clean(label.slice(0, -1))) : clean(title) === clean(label);
 }
 
-const SAME_PERIOD = 12 * 3600 * 1000;
+// When the user last typed into this chat. Hooks and other background writes do not count.
+function lastTyped(log) {
+  let latest = "";
+  for (const line of log.split("\n")) {
+    if (!line.includes('"human"')) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry.type === "user" && entry.origin?.kind === "human" && entry.timestamp > latest) latest = entry.timestamp;
+  }
+  return latest;
+}
 
-// Chats that may be the one on screen, newest first. `labels`: titles of the Claude tabs the user is looking at.
-// Without a usable label, only the newest chat. A shortened label can fit several chats (a fork, for example).
+// Chats that may be the one on screen, most likely first. `labels`: titles of the Claude tabs the user is looking at.
+// Without a usable label, only the newest chat. A shortened label can fit several chats (a fork, for example):
+// then the one the user typed into last wins.
 function candidates(dir, labels) {
   const files = transcripts(dir);
   const wanted = labels.filter((label) => label !== "Claude Code");
   if (!wanted.length) return files.slice(0, 1);
-  const matches = files.filter((file) => {
-    const title = sessionTitle(fs.readFileSync(file, "utf8"));
-    return wanted.some((label) => matchesTab(title, label));
-  });
-  const time = (file) => fs.statSync(file).mtimeMs;
-  return matches.filter((file) => time(matches[0]) - time(file) <= SAME_PERIOD);
+  return files
+    .map((file) => ({ file, log: fs.readFileSync(file, "utf8") }))
+    .filter(({ log }) => {
+      const title = sessionTitle(log);
+      return wanted.some((label) => matchesTab(title, label));
+    })
+    .map(({ file, log }) => ({ file, typed: lastTyped(log) }))
+    .sort((a, b) => b.typed.localeCompare(a.typed))
+    .map(({ file }) => file);
 }
 
 // The last text message of the latest turn. If a stop hook then made Claude continue (e.g. "update the board"),

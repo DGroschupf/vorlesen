@@ -25,6 +25,10 @@ test("activates, shows both buttons and offers the speeds", async () => {
     Module._load = load;
   }
   assert.deepStrictEqual(items.map((item) => item.text).sort(), ["$(debug-step-over) Weiter", "$(unmute) Vorlesen", "1,15×"]);
+  for (const item of items.filter((item) => !item.text.endsWith("×"))) {
+    assert.match(item.tooltip, /Ctrl \+ Option \+ V/);
+    assert.match(item.tooltip, /Ctrl \+ Option \+ N/);
+  }
   assert.ok(offered.some((choice) => choice.label === "1,5×"));
   assert.ok(commands["vorlesen.toggle"] && commands["vorlesen.skip"]);
 });

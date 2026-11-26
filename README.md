@@ -8,7 +8,8 @@ Voxtral 4B TTS, Stimme `de_female`).
 - Nochmal drücken: Stopp.
 - **Weiter** oder **Ctrl + Option + N** (nur während des Vorlesens): zum nächsten Absatz oder hinter die Tabelle
   springen. Zweimal drücken springt zwei weiter.
-- Passen mehrere Chats zum Tab (gleicher Titelanfang, z. B. eine Abzweigung), fragt eine Auswahlliste nach.
+- Passen mehrere Chats zum Tab (gleicher Titelanfang, z. B. eine Abzweigung), gilt der, in den du zuletzt
+  geschrieben hast.
 - Hat ein Stop-Hook nach der Antwort noch eine Nacharbeit ausgelöst, wird trotzdem die eigentliche Antwort gelesen.
 - Tempo: auf **1×** neben dem Knopf klicken (0,8× bis 1,5×). Gilt ab dem nächsten Vorlesen.
 - Gelesen wird die letzte Antwort des Chats im offenen Claude-Tab. Ist kein Claude-Tab zu sehen (z. B. Chat in der
