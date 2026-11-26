@@ -9,7 +9,11 @@ const { createWatcher, createQueue, announce } = require("./auto");
 
 const PORT = 8791;
 const WATCH_MS = 1000;
-const SHORTCUTS = "Vorlesen und Stopp: Ctrl + Option + V\nWeiter (Absatz oder Tabelle überspringen): Ctrl + Option + N";
+const SHORTCUTS = [
+  "Vorlesen, Pause, Fortsetzen: Ctrl + Option + V",
+  "Stopp (abbrechen): Ctrl + Option + S",
+  "Weiter (Absatz oder Tabelle überspringen): Ctrl + Option + N",
+].join("\n");
 const LOG = path.join(os.homedir(), "Library", "Logs", "vorlesen.log");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const expand = (p) => p.replace(/^~(?=\/)/, os.homedir());
@@ -180,7 +184,8 @@ function activate(context) {
   speedButton(context);
   const button = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
   button.command = "vorlesen.toggle";
-  let busy = false; // a start or playback is under way: the button means "stop"
+  let busy = false; // a start or playback is under way
+  let playing; // "speaking" or "paused" once there is sound, undefined while loading
   let run = 0;
 
   const skip = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 999.5);
@@ -190,9 +195,14 @@ function activate(context) {
     tooltip: SHORTCUTS,
   });
 
+  const stopButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 999.7);
+  Object.assign(stopButton, { command: "vorlesen.stop", text: "$(debug-stop) Stopp", tooltip: SHORTCUTS });
+
   const show = (text, hint) => Object.assign(button, { text, tooltip: `${hint}\n\n${SHORTCUTS}` });
   const idle = () => {
     busy = false;
+    playing = undefined;
+    stopButton.hide();
     skip.hide();
     show("$(unmute) Vorlesen", "Letzte Claude-Antwort vorlesen");
   };
@@ -209,14 +219,24 @@ function activate(context) {
     return call("POST", "/stop");
   };
 
+  const showPlaying = (state) => {
+    playing = state;
+    if (state === "paused") show("$(play) Fortsetzen", "An derselben Stelle weiterlesen");
+    else show("$(debug-pause) Pause", "Vorlesen anhalten");
+    stopButton.show();
+    skip.show();
+  };
+
   // Read `getText()` aloud, replacing whatever is being read.
   async function read(getText) {
     const mine = ++run;
     try {
       const text = getText();
       busy = true;
+      playing = undefined;
       skip.hide();
       show("$(loading~spin) Vorlesen", "Lädt. Klick bricht ab.");
+      stopButton.show();
       await ensureServer();
       if (mine !== run) return;
       const { ok } = await call("POST", "/speak", { text, speed: currentSpeed() });
@@ -227,28 +247,37 @@ function activate(context) {
         if (mine !== run) return;
         if (status.error) throw new Error(status.error);
         if (status.state === "idle") break;
-        if (status.state === "speaking") {
-          show("$(debug-stop) Stopp", "Vorlesen stoppen");
-          skip.show();
-        }
+        if (status.state === "speaking" || status.state === "paused") showPlaying(status.state);
       }
       idle();
       queue.next();
     } catch (error) {
       if (mine !== run) return;
+      const expired = playing === "paused" && error.code === "ECONNREFUSED";
       queue.clear();
       idle();
+      // A pause of more than ten minutes ends the server and with it the position.
+      if (expired) return;
       vscode.window.showWarningMessage(`Vorlesen: ${error.message}`);
     }
   }
 
-  const toggle = () =>
-    busy
-      ? stop().catch((error) => vscode.window.showWarningMessage(`Vorlesen: ${error.message}`))
-      : read(readLastAnswer);
+  const warn = (error) => vscode.window.showWarningMessage(`Vorlesen: ${error.message}`);
+  const abort = () => busy && stop().catch(warn);
+  const skipAhead = () => busy && call("POST", "/skip").catch(warn);
 
-  const skipAhead = () =>
-    busy && call("POST", "/skip").catch((error) => vscode.window.showWarningMessage(`Vorlesen: ${error.message}`));
+  // The main button: start, then pause and resume. While still loading it cancels.
+  async function toggle() {
+    if (!busy) return read(readLastAnswer);
+    if (!playing) return abort();
+    const pause = playing === "speaking";
+    try {
+      await call("POST", pause ? "/pause" : "/resume");
+      if (busy) showPlaying(pause ? "paused" : "speaking");
+    } catch (error) {
+      warn(error);
+    }
+  }
 
   idle();
   button.show();
@@ -256,7 +285,9 @@ function activate(context) {
   context.subscriptions.push(
     button,
     skip,
+    stopButton,
     vscode.commands.registerCommand("vorlesen.toggle", toggle),
+    vscode.commands.registerCommand("vorlesen.stop", abort),
     vscode.commands.registerCommand("vorlesen.skip", skipAhead)
   );
 }

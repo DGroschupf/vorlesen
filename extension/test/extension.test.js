@@ -39,13 +39,14 @@ const texts = (items) => items.map((item) => item.text).sort();
 test("activates, shows the buttons and offers the speeds", async () => {
   const { items, commands, seen, stop } = start();
   await commands["vorlesen.speed"]();
-  assert.deepStrictEqual(texts(items), ["$(debug-step-over) Weiter", "$(unmute) Vorlesen", "1,15×", "Auto: aus"]);
-  for (const item of items.filter((item) => /Weiter|Vorlesen/.test(item.text))) {
+  assert.deepStrictEqual(texts(items), ["$(debug-step-over) Weiter", "$(debug-stop) Stopp", "$(unmute) Vorlesen", "1,15×", "Auto: aus"]);
+  for (const item of items.filter((item) => /Weiter|Vorlesen|Stopp/.test(item.text))) {
     assert.match(item.tooltip, /Ctrl \+ Option \+ V/);
     assert.match(item.tooltip, /Ctrl \+ Option \+ N/);
+    assert.match(item.tooltip, /Ctrl \+ Option \+ S/);
   }
   assert.ok(seen.offered.some((choice) => choice.label === "1,5×"));
-  assert.ok(commands["vorlesen.toggle"] && commands["vorlesen.skip"]);
+  assert.ok(commands["vorlesen.toggle"] && commands["vorlesen.skip"] && commands["vorlesen.stop"]);
   stop();
 });
 

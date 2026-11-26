@@ -5,7 +5,8 @@ Voxtral 4B TTS, Stimme `de_female`).
 
 ## Benutzen
 - Knopf **Vorlesen** unten rechts in der Statusleiste oder **Ctrl + Option + V**.
-- Nochmal drücken: Stopp.
+- Nochmal drücken: **Pause**, danach **Fortsetzen** an derselben Stelle. Nach 10 Minuten Pause verfällt die Stelle.
+- **Stopp** (Ctrl + Option + S) bricht ab.
 - **Weiter** oder **Ctrl + Option + N** (nur während des Vorlesens): zum nächsten Absatz oder hinter die Tabelle
   springen. Zweimal drücken springt zwei weiter.
 - Passen mehrere Chats zum Tab (gleicher Titelanfang, z. B. eine Abzweigung), gilt der, in den du zuletzt

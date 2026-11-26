@@ -7,6 +7,7 @@ import urllib.request
 import numpy as np
 import pytest
 
+from vorlesen import server as server_module
 from vorlesen.engine import Engine
 from vorlesen.server import make_server
 
@@ -156,6 +157,75 @@ def test_skip_without_anything_playing_is_harmless():
     assert played.count(1) > 900
 
 
+def paused_engine():
+    played = []
+    engine = numbered_engine(played, seconds=2)
+    engine.speak("Absatz 1.\n\nAbsatz 2.")
+    wait_for(lambda: 1 in played)
+    engine.pause()
+    time.sleep(0.1)
+    return engine, played
+
+
+def test_pause_halts_and_resume_continues_where_it_was():
+    engine, played = paused_engine()
+    count = len(played)
+    time.sleep(0.2)
+    assert len(played) == count
+    assert engine.status()["state"] == "paused"
+    engine.resume()
+    assert engine.status()["state"] == "speaking"
+    wait_idle(engine, timeout=10)
+    # nothing is lost: only the 80 faded-in samples are no longer exactly the paragraph number
+    assert 2000 - 80 <= played.count(1) <= 2000 + 1
+    assert played.count(2) >= 2000 - 80
+
+
+def test_stop_while_paused():
+    engine, played = paused_engine()
+    engine.stop()
+    assert engine.status()["state"] == "idle"
+    count = len(played)
+    time.sleep(0.2)
+    assert len(played) == count
+    engine.speak("Absatz 3.")
+    wait_for(lambda: 3 in played)
+
+
+def test_skip_while_paused_continues_with_the_next_paragraph():
+    engine, played = paused_engine()
+    engine.skip()
+    wait_for(lambda: 2 in played)
+    wait_idle(engine, timeout=10)
+    assert played.count(1) < 1000
+
+
+def test_pause_and_resume_without_playback_are_harmless():
+    engine = numbered_engine([], seconds=1)
+    engine.pause()
+    engine.resume()
+    assert engine.status()["state"] == "idle"
+
+
+@pytest.mark.parametrize("state, quits", [("idle", True), ("paused", True), ("speaking", False), ("loading", False)])
+def test_server_quits_when_nothing_happens(state, quits, monkeypatch):
+    class Stub:
+        last_active = 0
+
+        def status(self):
+            return {"state": state}
+
+    stopped = []
+    ticks = iter(range(2))
+    monkeypatch.setattr(server_module.time, "sleep", lambda _: next(ticks))
+    stub_server = type("S", (), {"shutdown": lambda self: stopped.append(True)})()
+    try:
+        server_module.exit_when_idle(stub_server, Stub(), 0)
+    except StopIteration:
+        pass
+    assert bool(stopped) is quits
+
+
 def test_stop_cuts_playback():
     played = []
     engine = fake_engine(played, seconds=100)
@@ -197,8 +267,9 @@ def test_http_speak_and_status(url):
     assert call(url + "/status", headers=ok)["state"] in {"loading", "speaking", "idle"}
 
 
-def test_http_skip(url):
-    assert call(url + "/skip", b"", {"X-Vorlesen": "1"}) == {"ok": True}
+def test_http_controls(url):
+    for route in ("/skip", "/pause", "/resume", "/stop"):
+        assert call(url + route, b"", {"X-Vorlesen": "1"}) == {"ok": True}
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-Vorlesen": "1", "Host": "evil.example"}])

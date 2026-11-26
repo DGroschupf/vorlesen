@@ -21,6 +21,7 @@ class Job:
         self.skip_to = 0  # sections before this one are not wanted any more
         self.speed = speed
         self.cancelled = threading.Event()
+        self.paused = threading.Event()
         self.audio: queue.Queue = queue.Queue()
 
 
@@ -59,6 +60,19 @@ class Engine:
         with self._lock:
             if job := self._current:
                 job.skip_to = max(job.skip_to, job.playing) + 1
+                job.paused.clear()
+
+    def pause(self) -> None:
+        with self._lock:
+            if self._current and self._state == "speaking":
+                self._current.paused.set()
+                self.last_active = time.monotonic()
+
+    def resume(self) -> None:
+        with self._lock:
+            if self._current:
+                self._current.paused.clear()
+                self.last_active = time.monotonic()
 
     def stop(self) -> None:
         with self._lock:
@@ -70,7 +84,8 @@ class Engine:
 
     def status(self) -> dict:
         with self._lock:
-            return {"state": self._state, "error": self._error}
+            paused = self._current is not None and self._current.paused.is_set()
+            return {"state": "paused" if paused else self._state, "error": self._error}
 
     def _finish(self, job: Job, error: Exception | None = None) -> None:
         with self._lock:
@@ -118,15 +133,31 @@ class Engine:
 
             tempo = Tempo(job.speed)
 
+            fade_in = False
+
+            def fade_out(samples):  # instead of cutting off, which clicks
+                player.write(samples[:fade] * np.linspace(1, 0, len(samples[:fade]), dtype=np.float32))
+
             def write(samples):
-                for start in range(0, len(samples), block):
-                    if job.cancelled.is_set():
+                nonlocal fade_in
+                start = 0
+                while start < len(samples) and not job.cancelled.is_set():
+                    if job.playing < job.skip_to:
+                        fade_out(samples[start:])
                         return
-                    if job.playing < job.skip_to:  # fade out instead of cutting off
-                        rest = samples[start : start + fade]
-                        player.write(rest * np.linspace(1, 0, len(rest), dtype=np.float32))
-                        return
-                    player.write(samples[start : start + block])
+                    if job.paused.is_set():
+                        fade_out(samples[start:])
+                        while job.paused.is_set() and not job.cancelled.is_set():
+                            time.sleep(0.05)
+                        fade_in = True  # continue at the same place
+                        continue
+                    piece = samples[start : start + block]
+                    if fade_in:
+                        piece = piece.copy()
+                        piece[:fade] *= np.linspace(0, 1, len(piece[:fade]), dtype=np.float32)
+                        fade_in = False
+                    player.write(piece)
+                    start += block
 
             while (item := job.audio.get()) is not DONE:
                 number, audio = item

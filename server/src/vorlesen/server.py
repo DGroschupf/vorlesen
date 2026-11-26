@@ -81,8 +81,8 @@ def make_server(engine: Engine, port: int = PORT) -> ThreadingHTTPServer:
                 if self.path == "/stop":
                     engine.stop()
                     self._reply(200, {"ok": True})
-                elif self.path == "/skip":
-                    engine.skip()
+                elif self.path in ("/skip", "/pause", "/resume"):
+                    getattr(engine, self.path[1:])()
                     self._reply(200, {"ok": True})
                 elif self.path == "/speak":
                     request = json.loads(body)
@@ -107,7 +107,7 @@ def exit_when_idle(server, engine: Engine, seconds: float):
     """Quitting is the simplest way to give all model memory back; the extension restarts us."""
     while True:
         time.sleep(5)
-        if engine.status()["state"] == "idle" and time.monotonic() - engine.last_active > seconds:
+        if engine.status()["state"] in ("idle", "paused") and time.monotonic() - engine.last_active > seconds:
             server.shutdown()
             return
 
