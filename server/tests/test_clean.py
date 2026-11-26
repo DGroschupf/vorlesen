@@ -1,14 +1,51 @@
+import pytest
+
 from vorlesen.clean import chunks, clean
 
 
-def test_drops_code_blocks_even_unclosed():
-    assert clean("Vorher.\n```bash\nrm x\n```\nNachher.") == "Vorher. Nachher."
-    assert clean("Vorher.\n```\nrm x") == "Vorher."
+def test_code_blocks_become_a_hint_even_unclosed():
+    assert clean("Vorher.\n```bash\nrm x\n```\nNachher.") == "Vorher. Befehl im Chat. Nachher."
+    assert clean("Vorher.\n```python\nx = 1\n```") == "Vorher. Code im Chat."
+    assert clean("Vorher.\n```\ngit pull\n```") == "Vorher. Befehl im Chat."
+    assert clean("Vorher.\n```\nx = 1") == "Vorher. Code im Chat."
 
 
-def test_drops_tables_urls_and_sources():
-    text = "Fertig.\n| a | b |\n|---|---|\nSiehe https://example.com/x jetzt.\nQuellen:\n- [Doku](https://a.b)"
+def test_drops_urls_and_sources():
+    text = "Fertig.\nSiehe https://example.com/x jetzt.\nQuellen:\n- [Doku](https://a.b)"
     assert clean(text) == "Fertig. Siehe jetzt."
+
+
+def test_table_rows_become_sentences():
+    table = """| Was | Warum | Geschafft | PR | Drin in |
+|---|:---:|---|---|---|
+| Judges nicht blockieren | Speichern war langsam. | ✅ | #54 | v1, v2 |
+| Uhr zuckt nicht | beim Zuschauen entdeckt (#55) | ❌ | #56 | `v2` |"""
+    assert clean(table) == (
+        "Tabelle, 2 Zeilen. "
+        "Judges nicht blockieren. Warum: Speichern war langsam. Geschafft: ja. "
+        "Uhr zuckt nicht. Warum: beim Zuschauen entdeckt (#55). Geschafft: nein."
+    )
+
+
+def test_table_skips_empty_cells_and_handles_one_row():
+    table = "| Datei | Zweck | Notiz |\n|--|--|--|\n| `a/b/server.py` | startet \\| stoppt | – |"
+    assert clean(table) == "Tabelle, 1 Zeile. server.py. Zweck: startet | stoppt."
+
+
+@pytest.mark.parametrize("command", ["git pull", "npm run check", "uv run pytest -q", "foo --force", "a && b"])
+def test_inline_commands_become_a_hint(command):
+    assert clean(f"Nutze `{command}` jetzt.") == "Nutze Befehl im Chat jetzt."
+
+
+def test_inline_names_are_still_read():
+    assert clean("Zweig `main`, Datei `server.py`, `./install.sh`, Taste `Option + Esc`.") == (
+        "Zweig main, Datei server.py, install.sh, Taste Option + Esc."
+    )
+
+
+def test_drops_commit_hashes_and_emojis_and_speaks_arrows():
+    assert clean("Commit `35b141e` ist da 🎉 (975a4c9). v1 → main.") == "Commit ist da. v1 nach main."
+    assert clean("Das sind 1234567 Punkte, abgefeimt.") == "Das sind 1234567 Punkte, abgefeimt."
 
 
 def test_keeps_link_label_and_shortens_paths():
