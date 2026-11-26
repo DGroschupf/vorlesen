@@ -13,7 +13,8 @@ Voxtral 4B TTS, Stimme `de_female`).
 - Hat ein Stop-Hook nach der Antwort noch eine Nacharbeit ausgelöst, wird trotzdem die eigentliche Antwort gelesen.
 - **Auto: aus/an** (Ctrl + Option + A): liest jede fertige Antwort des Chats im offenen Tab vor. Läuft gerade ein
   Vorlesen, kommt sie danach (**Stopp** verwirft auch die wartenden). Wird ein anderer Chat im selben Ordner fertig,
-  kommt nur ein Hinweis. Die Einstellung gilt je Ordner und bleibt gespeichert.
+  wird nur ein Hinweis angezeigt und
+  gesprochen, ebenfalls erst nach dem laufenden Vorlesen. Die Einstellung gilt je Ordner und bleibt gespeichert.
 - Tempo: auf **1×** neben dem Knopf klicken (0,8× bis 1,5×). Gilt ab dem nächsten Vorlesen.
 - Gelesen wird die letzte Antwort des Chats im offenen Claude-Tab. Ist kein Claude-Tab zu sehen (z. B. Chat in der
   Seitenleiste), die des zuletzt aktiven Chats im Ordner. Tabellen werden Zeile für Zeile als Sätze gelesen (Spalten nur

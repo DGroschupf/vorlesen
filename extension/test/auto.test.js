@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createWatcher, createQueue } = require("../auto");
+const { createWatcher, createQueue, announce } = require("../auto");
 
 const SINCE = Date.parse("2026-11-26T12:00:00Z");
 const at = (minute) => new Date(SINCE + minute * 60000).toISOString();
@@ -104,4 +104,13 @@ test("stopping forgets the waiting answers", () => {
   queue.clear();
   finishReading();
   assert.deepStrictEqual(started, ["eins"]);
+});
+
+test("the open chat is read, another chat is only announced", () => {
+  const answer = { file: "/a.jsonl", title: "Teststrategie", text: "Langer Text" };
+  assert.deepStrictEqual(announce(answer, ["/a.jsonl"]), { spoken: "Langer Text", notice: null });
+  assert.deepStrictEqual(announce(answer, ["/b.jsonl"]), {
+    spoken: "Ein anderer Chat ist fertig: Teststrategie.",
+    notice: "Ein anderer Chat ist fertig: „Teststrategie“",
+  });
 });

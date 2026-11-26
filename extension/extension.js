@@ -5,7 +5,7 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { projectDir, candidates, lastAnswer } = require("./transcript");
-const { createWatcher, createQueue } = require("./auto");
+const { createWatcher, createQueue, announce } = require("./auto");
 
 const PORT = 8791;
 const WATCH_MS = 1000;
@@ -128,7 +128,7 @@ function speedButton(context) {
   );
 }
 
-// "Auto": read each finished answer of the chat on screen, only announce those of other chats.
+// "Auto": read each finished answer of the chat on screen, only announce those of other chats (spoken and shown).
 function autoMode(context, read) {
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 998);
   item.command = "vorlesen.auto";
@@ -139,8 +139,9 @@ function autoMode(context, read) {
     if (!finished.length) return;
     const open = openClaudeTabs().map((label) => candidates(dir, [label])[0]);
     for (const answer of finished) {
-      if (open.includes(answer.file)) read(answer.text);
-      else vscode.window.showInformationMessage(`Ein anderer Chat ist fertig: „${answer.title}“`);
+      const { spoken, notice } = announce(answer, open);
+      if (notice) vscode.window.showInformationMessage(notice);
+      read(spoken);
     }
   };
 

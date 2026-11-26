@@ -33,4 +33,13 @@ function createQueue(isBusy, start) {
   };
 }
 
-module.exports = { createWatcher, createQueue };
+// What to do with a finished answer: read it if its chat is on screen, otherwise just say which chat is done.
+function announce(answer, openFiles) {
+  if (openFiles.includes(answer.file)) return { spoken: answer.text, notice: null };
+  return {
+    spoken: `Ein anderer Chat ist fertig: ${answer.title}.`,
+    notice: `Ein anderer Chat ist fertig: „${answer.title}“`,
+  };
+}
+
+module.exports = { createWatcher, createQueue, announce };
