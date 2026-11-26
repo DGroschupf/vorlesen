@@ -4,7 +4,7 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
-const { projectDir, newestTranscript, lastAnswer } = require("./transcript");
+const { projectDir, pickTranscript, lastAnswer } = require("./transcript");
 
 const PORT = 8791;
 const LOG = path.join(os.homedir(), "Library", "Logs", "vorlesen.log");
@@ -72,10 +72,21 @@ async function ensureServer() {
   throw new Error(`${failure || "Server startet nicht"}. Protokoll: ${LOG}`);
 }
 
+// Titles of the Claude Code tabs in sight: the focused one, otherwise those shown in any editor group.
+function openClaudeTabs() {
+  const isClaude = (tab) =>
+    tab?.input instanceof vscode.TabInputWebview && tab.input.viewType.includes("claudeVSCodePanel");
+  const { activeTabGroup, all } = vscode.window.tabGroups;
+  if (isClaude(activeTabGroup.activeTab)) return [activeTabGroup.activeTab.label];
+  return all.map((group) => group.activeTab).filter(isClaude).map((tab) => tab.label);
+}
+
 function readLastAnswer() {
   const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!folder) throw new Error("Kein Ordner geöffnet");
-  const file = newestTranscript(projectDir(folder));
+  const tabs = openClaudeTabs();
+  const file = pickTranscript(projectDir(folder), tabs);
+  if (!file && tabs.length) throw new Error(`Chat zum Tab „${tabs[0]}“ nicht gefunden`);
   const answer = file && lastAnswer(fs.readFileSync(file, "utf8"));
   if (!answer) throw new Error("Keine Claude-Antwort für diesen Ordner gefunden");
   return answer;

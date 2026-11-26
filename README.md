@@ -7,7 +7,8 @@ Voxtral 4B TTS, Stimme `de_female`).
 - Knopf **Vorlesen** unten rechts in der Statusleiste oder **Ctrl + Option + V**.
 - Nochmal drücken: Stopp.
 - Tempo: auf **1×** neben dem Knopf klicken (0,8× bis 1,5×). Gilt ab dem nächsten Vorlesen.
-- Gelesen wird die letzte Antwort des zuletzt aktiven Chats im geöffneten Ordner. Codeblöcke, Tabellen, URLs und
+- Gelesen wird die letzte Antwort des Chats im offenen Claude-Tab. Ist kein Claude-Tab zu sehen (z. B. Chat in der
+  Seitenleiste), die des zuletzt aktiven Chats im Ordner. Codeblöcke, Tabellen, URLs und
   Quellenlisten werden übersprungen.
 
 ## Installieren

@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { projectDir, lastAnswer, newestTranscript } = require("../transcript");
+const { projectDir, lastAnswer, pickTranscript, sessionTitle, matchesTab } = require("../transcript");
 
 const line = (type, requestId, content, extra = {}) =>
   JSON.stringify({ type, requestId, message: { content }, ...extra });
@@ -31,13 +31,48 @@ test("no answer yet", () => {
   assert.strictEqual(lastAnswer(""), null);
 });
 
-test("newest transcript wins, missing folder gives null", () => {
+function folder(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vorlesen-"));
-  for (const [name, time] of [["a.jsonl", 100], ["b.jsonl", 200], ["c.txt", 300]]) {
-    fs.writeFileSync(path.join(dir, name), "");
+  for (const [name, time, content] of files) {
+    fs.writeFileSync(path.join(dir, name), content || "");
     fs.utimesSync(path.join(dir, name), time, time);
   }
-  assert.strictEqual(newestTranscript(dir), path.join(dir, "b.jsonl"));
-  assert.strictEqual(newestTranscript(path.join(dir, "nope")), null);
+  return dir;
+}
+const titled = (type, key, title) => JSON.stringify({ type, [key]: title });
+
+test("title: a renamed chat wins over the generated name, latest entry counts", () => {
+  const log = [
+    titled("custom-title", "customTitle", "Mein Name"),
+    titled("ai-title", "aiTitle", "alt"),
+    titled("ai-title", "aiTitle", "neu"),
+  ];
+  assert.strictEqual(sessionTitle(log.join("\n")), "Mein Name");
+  assert.strictEqual(sessionTitle(log.slice(1).join("\n")), "neu");
+  assert.strictEqual(sessionTitle(""), null);
+});
+
+test("tab labels are shortened by Claude Code", () => {
+  assert.ok(matchesTab("PRs #52–#54 und Observer", "PRs #52–#54 und Observer"));
+  assert.ok(matchesTab("VS Code Extension für Sprachausgabe", "VS Code Extension für Sp…"));
+  assert.ok(!matchesTab("VS Code Theme", "VS Code Extension für Sp…"));
+  assert.ok(!matchesTab(null, "Plan"));
+});
+
+test("the chat of the open tab wins over the newest one", () => {
+  const dir = folder([
+    ["a.jsonl", 100, titled("ai-title", "aiTitle", "Offener Chat")],
+    ["b.jsonl", 200, titled("ai-title", "aiTitle", "Anderer Chat")],
+    ["c.txt", 300],
+  ]);
+  const pick = (labels) => pickTranscript(dir, labels);
+  assert.strictEqual(pick(["Offener Chat"]), path.join(dir, "a.jsonl"));
+  assert.strictEqual(pick([]), path.join(dir, "b.jsonl"));
+  assert.strictEqual(pick(["Claude Code"]), path.join(dir, "b.jsonl")); // brand-new tab without a title
+  assert.strictEqual(pick(["Unbekannt"]), null); // better nothing than the wrong chat
   fs.rmSync(dir, { recursive: true });
+});
+
+test("missing folder gives null", () => {
+  assert.strictEqual(pickTranscript("/nope/nope", []), null);
 });

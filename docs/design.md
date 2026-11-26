@@ -18,5 +18,5 @@ Vor Weitergabe oder kommerzieller Nutzung die Lizenz des Modells prüfen.
 - `server/`: lauscht nur auf 127.0.0.1:8791, rechnet und spielt ab (Streaming), beendet sich nach 10 Minuten
   Leerlauf und gibt damit den Speicher frei. Codeblöcke, Tabellen, URLs und Quellenlisten werden nicht gelesen.
 - `extension/`: Knopf in der Statusleiste und Tastenkürzel. Liest die letzte Antwort aus dem Chat-Protokoll
-  (`~/.claude/projects/…/*.jsonl`) des zuletzt aktiven Chats im Workspace. Startet den Server bei Bedarf.
+  (`~/.claude/projects/…/*.jsonl`) des offenen Claude-Tabs (Abgleich über den Titel), sonst des zuletzt aktiven. Startet den Server bei Bedarf.
   Nochmal drücken stoppt.
