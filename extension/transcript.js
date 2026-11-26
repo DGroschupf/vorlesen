@@ -83,8 +83,9 @@ function candidates(dir, labels) {
 
 // The last text message of the latest turn. If a stop hook then made Claude continue (e.g. "update the board"),
 // that follow-up is housekeeping: keep the message the user is actually reading.
-function lastAnswer(log) {
+function latestAnswer(log) {
   let texts = [];
+  let meta = {};
   let requestId;
   let answeredThisTurn = false;
   let followUp = false;
@@ -114,8 +115,16 @@ function lastAnswer(log) {
     requestId = entry.requestId;
     answeredThisTurn = true;
     texts.push(...found);
+    meta = {
+      requestId,
+      finished: entry.message.stop_reason === "end_turn",
+      time: Date.parse(entry.timestamp),
+      entrypoint: entry.entrypoint,
+    };
   }
-  return texts.length ? texts.join("\n\n") : null;
+  return texts.length ? { ...meta, text: texts.join("\n\n") } : null;
 }
 
-module.exports = { projectDir, candidates, sessionTitle, matchesTab, lastAnswer };
+const lastAnswer = (log) => latestAnswer(log)?.text ?? null;
+
+module.exports = { projectDir, transcripts, candidates, sessionTitle, latestAnswer, matchesTab, lastAnswer };

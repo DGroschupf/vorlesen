@@ -3,15 +3,18 @@ const test = require("node:test");
 const assert = require("node:assert");
 const Module = require("module");
 
-test("activates, shows both buttons and offers the speeds", async () => {
+function start(stored = {}) {
   const items = [];
   const commands = {};
-  let offered;
+  const state = { ...stored };
+  const subscriptions = [];
+  const seen = {};
   const vscode = {
     StatusBarAlignment: { Right: 2 },
     window: {
       createStatusBarItem: () => items[items.push({ show() {}, hide() {} }) - 1],
-      showQuickPick: async (choices) => void (offered = choices),
+      showQuickPick: async (choices) => void (seen.offered = choices),
+      showWarningMessage: () => {},
     },
     workspace: { getConfiguration: () => ({ get: () => 1.15 }), onDidChangeConfiguration: () => ({}) },
     commands: { registerCommand: (name, run) => (commands[name] = run) },
@@ -19,16 +22,42 @@ test("activates, shows both buttons and offers the speeds", async () => {
   const load = Module._load;
   Module._load = (request, ...rest) => (request === "vscode" ? vscode : load(request, ...rest));
   try {
-    require("../extension").activate({ subscriptions: [] });
-    await commands["vorlesen.speed"]();
+    delete require.cache[require.resolve("../extension")]; // each start gets its own stand-in
+    require("../extension").activate({
+      subscriptions,
+      workspaceState: { get: (key) => state[key], update: async (key, value) => void (state[key] = value) },
+    });
   } finally {
     Module._load = load;
   }
-  assert.deepStrictEqual(items.map((item) => item.text).sort(), ["$(debug-step-over) Weiter", "$(unmute) Vorlesen", "1,15×"]);
-  for (const item of items.filter((item) => !item.text.endsWith("×"))) {
+  const stop = () => subscriptions.forEach((s) => s?.dispose?.());
+  return { items, commands, state, seen, stop };
+}
+
+const texts = (items) => items.map((item) => item.text).sort();
+
+test("activates, shows the buttons and offers the speeds", async () => {
+  const { items, commands, seen, stop } = start();
+  await commands["vorlesen.speed"]();
+  assert.deepStrictEqual(texts(items), ["$(debug-step-over) Weiter", "$(unmute) Vorlesen", "1,15×", "Auto: aus"]);
+  for (const item of items.filter((item) => /Weiter|Vorlesen/.test(item.text))) {
     assert.match(item.tooltip, /Ctrl \+ Option \+ V/);
     assert.match(item.tooltip, /Ctrl \+ Option \+ N/);
   }
-  assert.ok(offered.some((choice) => choice.label === "1,5×"));
+  assert.ok(seen.offered.some((choice) => choice.label === "1,5×"));
   assert.ok(commands["vorlesen.toggle"] && commands["vorlesen.skip"]);
+  stop();
+});
+
+test("auto mode switches on and off and is remembered", async () => {
+  const first = start();
+  await first.commands["vorlesen.auto"]();
+  assert.strictEqual(first.state.auto, true);
+  assert.ok(texts(first.items).includes("$(sync) Auto: an"));
+  await first.commands["vorlesen.auto"]();
+  assert.strictEqual(first.state.auto, false);
+  first.stop();
+  const again = start({ auto: true });
+  assert.ok(texts(again.items).includes("$(sync) Auto: an"));
+  again.stop(); // must clear the timer, otherwise this test never ends
 });

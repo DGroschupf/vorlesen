@@ -5,8 +5,10 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { projectDir, candidates, lastAnswer } = require("./transcript");
+const { createWatcher, createQueue } = require("./auto");
 
 const PORT = 8791;
+const WATCH_MS = 1000;
 const SHORTCUTS = "Vorlesen und Stopp: Ctrl + Option + V\nWeiter (Absatz oder Tabelle überspringen): Ctrl + Option + N";
 const LOG = path.join(os.homedir(), "Library", "Logs", "vorlesen.log");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,8 +84,10 @@ function openClaudeTabs() {
   return all.map((group) => group.activeTab).filter(isClaude).map((tab) => tab.label);
 }
 
+const workspaceFolder = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+
 function readLastAnswer() {
-  const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const folder = workspaceFolder();
   if (!folder) throw new Error("Kein Ordner geöffnet");
   const tabs = openClaudeTabs();
   for (const file of candidates(projectDir(folder), tabs)) {
@@ -124,6 +128,53 @@ function speedButton(context) {
   );
 }
 
+// "Auto": read each finished answer of the chat on screen, only announce those of other chats.
+function autoMode(context, read) {
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 998);
+  item.command = "vorlesen.auto";
+  let timer;
+
+  const check = (poll, dir) => {
+    const finished = poll();
+    if (!finished.length) return;
+    const open = openClaudeTabs().map((label) => candidates(dir, [label])[0]);
+    for (const answer of finished) {
+      if (open.includes(answer.file)) read(answer.text);
+      else vscode.window.showInformationMessage(`Ein anderer Chat ist fertig: „${answer.title}“`);
+    }
+  };
+
+  const apply = (on) => {
+    clearInterval(timer);
+    const folder = workspaceFolder();
+    if (on && folder) {
+      const dir = projectDir(folder);
+      const poll = createWatcher(dir);
+      timer = setInterval(() => {
+        try {
+          check(poll, dir);
+        } catch (error) {
+          console.error("Vorlesen (Auto):", error);
+        }
+      }, WATCH_MS);
+    }
+    item.text = on ? "$(sync) Auto: an" : "Auto: aus";
+    item.tooltip = `Fertige Antworten des offenen Chats automatisch vorlesen: ${on ? "an" : "aus"} (Ctrl + Option + A)`;
+  };
+
+  const toggle = async () => {
+    const on = !context.workspaceState.get("auto");
+    await context.workspaceState.update("auto", on);
+    apply(on);
+  };
+
+  apply(Boolean(context.workspaceState.get("auto")));
+  item.show();
+  context.subscriptions.push(item, vscode.commands.registerCommand("vorlesen.auto", toggle), {
+    dispose: () => clearInterval(timer),
+  });
+}
+
 function activate(context) {
   speedButton(context);
   const button = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
@@ -145,16 +196,25 @@ function activate(context) {
     show("$(unmute) Vorlesen", "Letzte Claude-Antwort vorlesen");
   };
 
-  async function toggle() {
+  const queue = createQueue(
+    () => busy,
+    (text) => read(() => text)
+  );
+
+  const stop = () => {
+    queue.clear();
+    run++;
+    idle();
+    return call("POST", "/stop");
+  };
+
+  // Read `getText()` aloud, replacing whatever is being read.
+  async function read(getText) {
     const mine = ++run;
     try {
-      if (busy) {
-        idle();
-        await call("POST", "/stop");
-        return;
-      }
-      const text = readLastAnswer();
+      const text = getText();
       busy = true;
+      skip.hide();
       show("$(loading~spin) Vorlesen", "Lädt. Klick bricht ab.");
       await ensureServer();
       if (mine !== run) return;
@@ -172,18 +232,26 @@ function activate(context) {
         }
       }
       idle();
+      queue.next();
     } catch (error) {
       if (mine !== run) return;
+      queue.clear();
       idle();
       vscode.window.showWarningMessage(`Vorlesen: ${error.message}`);
     }
   }
+
+  const toggle = () =>
+    busy
+      ? stop().catch((error) => vscode.window.showWarningMessage(`Vorlesen: ${error.message}`))
+      : read(readLastAnswer);
 
   const skipAhead = () =>
     busy && call("POST", "/skip").catch((error) => vscode.window.showWarningMessage(`Vorlesen: ${error.message}`));
 
   idle();
   button.show();
+  autoMode(context, queue.add);
   context.subscriptions.push(
     button,
     skip,

@@ -4,7 +4,7 @@
 Die letzte Claude-Code-Antwort auf Knopfdruck natürlich auf Deutsch vorlesen, komplett lokal.
 
 ## Nicht-Ziele
-Automatisches Vorlesen, Spracheingabe, Marketplace-Veröffentlichung.
+Spracheingabe, Marketplace-Veröffentlichung.
 
 ## Ansätze
 1. macOS-Stimme: sofort da, klingt roboterhaft. Verworfen.
